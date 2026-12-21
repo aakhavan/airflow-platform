@@ -37,6 +37,23 @@ mock_provider "azurerm" {
       principal_id = "55555555-5555-4555-8555-555555555555"
     }
   }
+
+  mock_resource "azurerm_databricks_access_connector" {
+    defaults = {
+      id = "/subscriptions/22222222-2222-4222-8222-222222222222/resourceGroups/rg-dlztest01-dev-dlz/providers/Microsoft.Databricks/accessConnectors/ac-mock"
+      identity = {
+        principal_id = "66666666-6666-4666-8666-666666666666"
+        type         = "SystemAssigned"
+      }
+    }
+  }
+
+  mock_resource "azurerm_databricks_workspace" {
+    defaults = {
+      id            = "/subscriptions/22222222-2222-4222-8222-222222222222/resourceGroups/rg-dlztest01-dev-dlz/providers/Microsoft.Databricks/workspaces/dbx-mock"
+      workspace_url = "adb-1234567890123456.16.azuredatabricks.net"
+    }
+  }
 }
 
 variables {

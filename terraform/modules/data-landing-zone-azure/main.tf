@@ -21,7 +21,48 @@ locals {
   storage_account_name = substr("st${var.name_prefix}${var.environment}${random_string.suffix.result}", 0, 24)
   key_vault_name       = substr("kv${var.name_prefix}${var.environment}${random_string.suffix.result}", 0, 24)
 
-  # --- Z2: Databricks access connector and premium workspace go here (see docs/spec.md §14) ---
+  databricks_workspace_name              = "dbx-${var.name_prefix}-${var.environment}-dlz"
+  databricks_managed_resource_group_name = "rg-${var.name_prefix}-${var.environment}-dbx-mrg"
+  databricks_access_connector_name       = "ac-${var.name_prefix}-${var.environment}-dlz"
+
+  # Not provisioned here (require the databricks provider / follow-on stack): Unity Catalog metastore,
+  # storage credential, external locations, private endpoints, and diagnostic settings.
+}
+
+resource "azurerm_databricks_access_connector" "lake" {
+  count = var.enable_databricks ? 1 : 0
+
+  name                = local.databricks_access_connector_name
+  resource_group_name = azurerm_resource_group.dlz.name
+  location            = azurerm_resource_group.dlz.location
+  tags                = local.tags
+
+  identity {
+    type = "SystemAssigned"
+  }
+}
+
+resource "azurerm_role_assignment" "databricks_connector_storage" {
+  count = var.enable_databricks ? 1 : 0
+
+  scope                = azurerm_storage_account.lake.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_databricks_access_connector.lake[0].identity[0].principal_id
+}
+
+resource "azurerm_databricks_workspace" "dlz" {
+  count = var.enable_databricks ? 1 : 0
+
+  name                        = local.databricks_workspace_name
+  resource_group_name         = azurerm_resource_group.dlz.name
+  location                    = azurerm_resource_group.dlz.location
+  sku                         = "premium"
+  managed_resource_group_name = local.databricks_managed_resource_group_name
+  tags                        = local.tags
+
+  custom_parameters {
+    no_public_ip = true
+  }
 }
 
 resource "azurerm_resource_group" "dlz" {

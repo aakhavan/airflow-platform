@@ -441,3 +441,59 @@ Review: cursor-grok: pass | claude-tc-fable: pass
 
 For Amir: The first quick-start snippet is pwsh scripts/up.ps1, which fails without a sibling governor checkout; the next paragraph gives -Projects projects/ci.yaml. The diagram subtitle on the local subgraph says image airflow-platform:local, which is the Airflow image; postgres and docker-proxy use their own images. Interview answer 7 says the TTL deletes the VM even if everything else fails; on AWS that still depends on cloud-init scheduling shutdown. The README states shutdown, then terminate.
 
+## Z1 result (implement-2)
+Azure data landing zone module (`terraform/modules/data-landing-zone-azure`), env `terraform/envs/azure-dlz`, mock-provider tests, `stack/versions.yaml` azurerm 4.81.0, pytest DLZ checks, and `.gitignore` terraform carry-over. Storage and Key Vault names use `random_string` (6 chars) with `name_prefix` and `environment`. `uv run python plan/accept/accept_z1.py` passes with local Terraform 1.13.4.
+
+## Open questions (Z1)
+- Z1 verify: Key Vault RBAC flag on azurerm 4.81.0 is `rbac_authorization_enabled` (not `enable_rbac_authorization`); validate succeeded against the locked provider.
+- Z1 verify: Databricks availability in `germanywestcentral`, `no_public_ip` without VNet injection, and whether mock_provider needs a `features {}` stub were not checked against Azure or live docs in this loop.
+
+## Additions for the next plan
+S10 is the last factory step (HUMAN release). A clone without governor-airflow beside it should start with pwsh scripts/up.ps1 -Projects projects/ci.yaml; projects/projects.yaml points at ../../governor-airflow and projects.py rejects a missing path. No logs/smoke-*.json exists, so the README says real cloud smoke has not been run. checkov and the Mermaid diagrams have not executed; the first CI run and GitHub's renderer are the check. Carry-over: .gitignore has no terraform.tfvars, backend.tf, or *.tfplan rule, so a local copy fails test_no_tfvars_committed and test_no_backend_block_in_envs. Scripts need PowerShell 7.2+.
+
+## Z1 result
+*Azure data landing zone part 1 (lake, vault, identity, env) with mock-provider tests, 21 Dec 2026 18:05.*
+
+Implementer `cursor-composer`; reviewers `cursor-grok-medium-fast`: pass; 4 fix loop(s); branch `factory/Z1`.
+
+| check | ok | detail |
+|---|---|---|
+| module main.tf exists | yes |  |
+| azurerm pinned to 4.x | yes |  |
+| lake is ADLS Gen2 (HNS on) | yes |  |
+| shared keys off | yes |  |
+| no public blobs | yes |  |
+| TLS 1.2 | yes |  |
+| containers from a variable | yes |  |
+| key vault uses RBAC | yes |  |
+| no key vault access policies | yes |  |
+| Terraform holds no secret values | yes |  |
+| user-assigned identity | yes |  |
+| data-plane roles | yes |  |
+| no subscription-scope roles | yes |  |
+| no Databricks yet (Z2) | yes |  |
+| outputs carry no keys | yes |  |
+| outputs present | yes |  |
+| mock provider tests | yes |  |
+| env configures azurerm with Entra storage auth | yes |  |
+| env has no backend block | yes |  |
+| example tfvars only | yes |  |
+| azurerm recorded in versions.yaml | yes |  |
+| no secrets in repo files | yes |  |
+| terraform fmt | yes |  |
+| init terraform/modules/data-landing-zone-azure | yes | If you ever set or change modules or backend configuration for Terraform, | rerun this command to reinitialize your work |
+| validate terraform/modules/data-landing-zone-azure | yes | Success! The configuration is valid. |
+| init terraform/envs/azure-dlz | yes | If you ever set or change modules or backend configuration for Terraform, | rerun this command to reinitialize your work |
+| validate terraform/envs/azure-dlz | yes | Success! The configuration is valid. |
+| terraform test terraform/modules/data-landing-zone-azure | yes | tests/main.tftest.hcl... pass |  | Success! 7 passed, 0 failed. |
+| terraform/modules/data-landing-zone-azure has a test file | yes |  |
+| pytest tests | yes | 99 passed in 0.81s |
+| required tests present | yes | 4 found |
+
+Review: Z1 matches spec §14: ADLS Gen2 with HNS and shared keys off, RBAC-only Key Vault, user-assigned identity with Storage Blob Data Contributor and Key Vault Secrets User at resource scope, Entra-auth env, and mock-provider tests. accept_z1 passed, including validate against azurerm 4.81.0. Outputs carry no keys or SAS.
+
+For Amir: Databricks availability in germanywestcentral and no_public_ip without VNet injection are still unverified and belong to Z2. This review did not re-run terraform; it relied on the recorded accept_z1 pass against locked azurerm 4.81.0.
+
+## Additions for Z2
+Z2 adds count-guarded azurerm_databricks_access_connector (SystemAssigned) and azurerm_databricks_workspace sku=premium, both gated by enable_databricks (already a module/env input, default true). Connector gets Storage Blob Data Contributor on the lake; set custom_parameters.no_public_ip = true and an explicit managed resource group name. Leave a locals comment in main.tf marks the insertion point. Tests must cover enable_databricks false (no workspace/connector) and true (premium + connector storage role). Verify Databricks in germanywestcentral and whether no_public_ip needs VNet injection. mock_provider azurerm tests already passed with override_data UUIDs and no features {} stub. Keep azurerm ~> 4.81 / locked 4.81.0, storage_use_azuread = true, and Key Vault flag rbac_authorization_enabled. Storage and vault names use random_string. Unity Catalog, private endpoints, and diagnostics stay out of scope.
+

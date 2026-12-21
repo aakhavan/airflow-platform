@@ -176,3 +176,34 @@ def test_azure_dlz_env_shape():
     main = (env / "main.tf").read_text(encoding="utf-8")
     assert 'source = "../../modules/data-landing-zone-azure"' in main
     assert not re.search(r"\bbackend\s+\"", _strip_comments(main))
+
+
+def test_azure_dlz_databricks_premium_and_connector():
+    main = (AZURE_DLZ / "main.tf").read_text(encoding="utf-8")
+    out = (AZURE_DLZ / "outputs.tf").read_text(encoding="utf-8")
+    env_out = (TF / "envs" / "azure-dlz" / "outputs.tf").read_text(encoding="utf-8")
+    assert "azurerm_databricks_workspace" in main
+    assert re.search(r'sku\s*=\s*"premium"', main)
+    assert "azurerm_databricks_access_connector" in main
+    assert re.search(r'type\s*=\s*"SystemAssigned"', main)
+    assert re.search(r"no_public_ip\s*=\s*true", main)
+    assert "managed_resource_group_name" in main
+    assert main.count("Storage Blob Data Contributor") >= 2
+    for name in ("databricks_workspace_url", "databricks_workspace_id", "access_connector_id"):
+        assert f'output "{name}"' in out
+        assert f'output "{name}"' in env_out
+    assert any((AZURE_DLZ / "tests").glob("databricks.tftest.hcl")) or "enable_databricks" in (
+        AZURE_DLZ / "tests" / "main.tftest.hcl"
+    ).read_text(encoding="utf-8")
+
+
+def test_azure_dlz_databricks_optional():
+    main = (AZURE_DLZ / "main.tf").read_text(encoding="utf-8")
+    out = (AZURE_DLZ / "outputs.tf").read_text(encoding="utf-8")
+    one_line = out.replace("\n", " ")
+    assert re.search(r'resource\s+"azurerm_databricks_workspace"', main)
+    assert re.search(r'resource\s+"azurerm_databricks_access_connector"', main)
+    assert re.search(r'resource\s+"azurerm_role_assignment"\s+"databricks_connector_storage"', main)
+    assert len(re.findall(r"count\s*=\s*var\.enable_databricks", main)) >= 3
+    assert "var.enable_databricks ? one(azurerm_databricks_workspace.dlz[*]" in one_line
+    assert "var.enable_databricks ? one(azurerm_databricks_access_connector.lake[*]" in one_line

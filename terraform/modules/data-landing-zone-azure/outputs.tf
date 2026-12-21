@@ -50,3 +50,18 @@ output "identity_principal_id" {
   description = "Object (principal) ID of the user-assigned identity."
   value       = azurerm_user_assigned_identity.dlz.principal_id
 }
+
+output "databricks_workspace_url" {
+  description = "URL of the Databricks workspace control plane (null when enable_databricks is false)."
+  value       = var.enable_databricks ? one(azurerm_databricks_workspace.dlz[*].workspace_url) : null
+}
+
+output "databricks_workspace_id" {
+  description = "Resource ID of the Databricks workspace (null when enable_databricks is false)."
+  value       = var.enable_databricks ? one(azurerm_databricks_workspace.dlz[*].id) : null
+}
+
+output "access_connector_id" {
+  description = "Resource ID of the Databricks access connector (null when enable_databricks is false)."
+  value       = var.enable_databricks ? one(azurerm_databricks_access_connector.lake[*].id) : null
+}
