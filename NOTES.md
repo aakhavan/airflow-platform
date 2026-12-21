@@ -1,7 +1,7 @@
 # NOTES
 
 ## Current state
-S10 is done. The README, two Mermaid diagrams in docs/architecture.md, the learning page (seven design choices and eight Q&As), an MIT LICENSE for Amir Akhavan 2026, and an optional soft-fail checkov job are in place. accept_s10 passed. Local stack and mock-provider Terraform are what has been tested; a real cloud smoke has not been run. The stranger quick start is pwsh scripts/up.ps1 -Projects projects/ci.yaml, then hello_workload at localhost:8080.
+Z1 is in place. terraform/modules/data-landing-zone-azure creates the resource group, ADLS Gen2 lake (HNS on, shared keys off), RBAC Key Vault, and user-assigned identity with the two data-plane roles; terraform/envs/azure-dlz calls the module with Entra storage auth and no backend. Mock-provider tests, pytest, and accept_z1 passed. Databricks is not created yet. No Azure apply has been run.
 
 ## Open questions
 - S1 verify (auth manager): the official 3.3.2 compose file uses the **FAB auth manager** (`airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager`), not Simple as spec §4 assumed. Its documented local admin login is `_AIRFLOW_WWW_USER_USERNAME` / `_AIRFLOW_WWW_USER_PASSWORD` = airflow / airflow, created by airflow-init. We kept FAB.
@@ -15,6 +15,9 @@ S10 is done. The README, two Mermaid diagrams in docs/architecture.md, the learn
 - S3 verify (multiple env files): `docker compose --env-file stack/.env --env-file stack/.env.generated` reads both, a later file winning on duplicates (Compose v2). This was confirmed live: the override's `${AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST:?...}` guard would abort compose if the second file were ignored, and up succeeded with the examples bundle loaded.
 - S4 verify (plugins): WebFetch of the 3.3 "Plugins" / "Custom view plugin" docs was denied again, so these facts come from the **running 3.3.2 server's `/openapi.json`** and the live plugin. Plugins route: `GET /api/v2/plugins` (`limit`, `offset`; also `/api/v2/plugins/importErrors`). `external_views` keys (`ExternalViewResponse`): `name` and `href` (required), `icon`, `icon_dark_mode`, `url_route`, `category`, `nav_top_level` (default false), and `destination`, which is one of `nav|dag|dag_run|task|task_instance|base` (default `nav`). The schema has **no key that limits a `dag` tab to some DAGs** (by id prefix or tag), so the tab shows on every DAG, as spec §7 allows. Extra-links route: `GET /api/v2/dags/{dag_id}/dagRuns/{run_id}/taskInstances/{task_id}/links` (`map_index`, `try_number`) returns `{"extra_links": {name: url}}`, so `stack links` uses `"source": "api"` and the computed fallback isn't needed. `get_link(self, operator, *, ti_key)` with `BaseOperatorLink` from `airflow.sdk` works live: the run's link came back from the API. The signature wasn't checked against the docs text. Airflow loads `plugins/project_views/__init__.py` as module `__init__` (source `$PLUGINS_FOLDER/project_views/__init__.py`), so relative imports would break, and the views logic is copied in. `AIRFLOW__CORE__LAZY_LOAD_PLUGINS` is not set: the views and the link work with the default, and the docs couldn't be read to show it's needed.
 
+## Relocks
+- 21 Dec 2026 16:22: first lock of plan-azure.yaml (Z1-Z3, spec 14, committed d0eba3d); the lock file still held the S0-S10 plan.yaml lock, so nothing in the Azure plan was locked yet. (via supervise, by Claude via chat (delegated by Amir)) (changed: plan-azure.yaml, plan.yaml, plan/accept/_tf.py, plan/accept/accept_z1.py, plan/accept/accept_z2.py, plan/accept/accept_z3.py, plan/prompts/S0.md, plan/prompts/S1.md, plan/prompts/S10.md, plan/prompts/S2.md, plan/prompts/S3.md, plan/prompts/S4.md, plan/prompts/S5.md, plan/prompts/S6.md, plan/prompts/S7.md, plan/prompts/S8.md, plan/prompts/S9.md, plan/prompts/Z1.md, plan/prompts/Z2.md, plan/prompts/Z3.md)
+
 ## Open questions
 - Volume name: the worktree compose file has no `name:`, so started from `../governor-airflow` its volume is probably `governor-airflow_governor-data`, not the DAG default `governor_governor-data` (which `.env.example` also sets). I could not check: `docker volume ls` was denied. If they differ, the task writes to a fresh empty volume and the API never sees the profile. The acceptance picks the first volume that ends in `governor-data`. Fix after checking: set `AIRFLOW_VAR_GOVERNOR_DATA_VOLUME` in `stack/.env` (or start governor with `-p governor`).
   - Resolved 13 Nov (fix loop): it was `governor-airflow_governor-data` (the acceptance found it; the run had written to `governor_governor-data`). `.env.example`, the test allowlist and the runbook now use the worktree name, and their comments say it goes back to `governor_governor-data` after the merge (S6+). `stack/.env` was the unedited example apart from the quotes (compared by script, never printed), so I deleted it and `up` recreated it. `accept_s5` passes.
@@ -25,41 +28,58 @@ S10 is done. The README, two Mermaid diagrams in docs/architecture.md, the learn
 
 - 13 Nov 21:45 (Claude via chat): S5 verdict_stop fixed by hand: new {run_id_safe} placeholder (validator, views, plugin copy, test), governor link uses it, runbook gets --dsn and the worktree .env step, accept_s5 checks the link carries the file stem. relock_resume.
 
-## S10 result (implementer)
-README rewritten (what/why, quick start, add a project, targets, cost and safety, configuration and secrets, limits and future targets, repo map, CI), `docs/architecture.md` (two Mermaid flowcharts: local, cloud), `docs/learning/airflow-platform.md` (7 design choices + 8 Q&A), MIT `LICENSE`, and an optional `checkov` CI job (`bridgecrewio/checkov-action@v12`, `soft_fail: true`). accept_s10 passes; pytest 95 passed.
+## Z1 result (implement-2)
+Azure data landing zone module (`terraform/modules/data-landing-zone-azure`), env `terraform/envs/azure-dlz`, mock-provider tests, `stack/versions.yaml` azurerm 4.81.0, pytest DLZ checks, and `.gitignore` terraform carry-over. Storage and Key Vault names use `random_string` (6 chars) with `name_prefix` and `environment`. `uv run python plan/accept/accept_z1.py` passes with local Terraform 1.13.4.
 
-## Open questions (S10)
-- The default `projects/projects.yaml` points governor at `../../governor-airflow/...`, and `projects.py` rejects missing paths, so a stranger's clone fails `up.ps1` without a governor checkout. The README tells them to use `-Projects projects/ci.yaml`. A cleaner fix (an examples-only default registry, or an optional flag per project) is outside S10's paths.
-- No `logs/smoke-*.json` exists, so the README says "smoke-tested: not yet". The checkov job and the Mermaid diagrams were not run or rendered here; the first CI run and GitHub's renderer are the real check.
-
-## Additions for S10
-All cloud scripts dot-source scripts/_cloud.ps1; add new cloud calls only via Invoke-Cloud / Invoke-Terraform (ShouldProcess-guarded, returns $null under -WhatIf, sets $CloudExitCode, -AllowFailure, -PassThru). Terraform falls back to docker hashicorp/terraform:1.13 when not on PATH. stack status --url returns remote=True, mem_mb=0 and uses the unauthenticated /api/v2/monitor/health; trigger/wait --url authenticate with local stack/.env credentials (defaults airflow/airflow). Open items carried over: .gitignore lacks terraform.tfvars, backend.tf and *.tfplan rules, and test_no_tfvars_committed / test_no_backend_block_in_envs check the disk, so a local tfvars or the backend.tf that remote-state.ps1 writes breaks pytest locally (option: ignore those files or switch tests to git ls-files). tflint and the terraform CI job have not run yet; the first CI run on this branch is the real check. Scripts require PowerShell 7.2+ (utf8NoBOM, ConvertFrom-Json -AsHashtable, native stderr semantics). The acceptance stub trick (logs/stub_bin on PATH recording calls) is reusable for any future -WhatIf check.
-
-## S10 result
-*README, architecture diagram and the learning page, 14 Nov 2026 02:44.*
-
-Implementer `claude-tc-opus`; reviewers `cursor-grok`: pass, `claude-tc-fable`: pass; 0 fix loop(s); branch `factory/S10`.
-
-| check | ok | detail |
-|---|---|---|
-| README section: quick start | yes |  |
-| README section: add a project | yes |  |
-| README section: targets | yes |  |
-| README section: cost | yes |  |
-| README section: limits | yes |  |
-| README section: repo map | yes |  |
-| README has no TODO | yes |  |
-| Kubernetes named as future target | yes |  |
-| two mermaid diagrams | yes | 2 |
-| mermaid blocks start with a diagram type | yes |  |
-| learning page exists | yes |  |
-| LICENSE is MIT | yes |  |
-| relative links resolve | yes |  |
-| no secrets in repo files | yes |  |
-
-Review: cursor-grok: pass | claude-tc-fable: pass
-
-For Amir: The first quick-start snippet is pwsh scripts/up.ps1, which fails without a sibling governor checkout; the next paragraph gives -Projects projects/ci.yaml. The diagram subtitle on the local subgraph says image airflow-platform:local, which is the Airflow image; postgres and docker-proxy use their own images. Interview answer 7 says the TTL deletes the VM even if everything else fails; on AWS that still depends on cloud-init scheduling shutdown. The README states shutdown, then terminate.
+## Open questions (Z1)
+- Z1 verify: Key Vault RBAC flag on azurerm 4.81.0 is `rbac_authorization_enabled` (not `enable_rbac_authorization`); validate succeeded against the locked provider.
+- Z1 verify: Databricks availability in `germanywestcentral`, `no_public_ip` without VNet injection, and whether mock_provider needs a `features {}` stub were not checked against Azure or live docs in this loop.
 
 ## Additions for the next plan
 S10 is the last factory step (HUMAN release). A clone without governor-airflow beside it should start with pwsh scripts/up.ps1 -Projects projects/ci.yaml; projects/projects.yaml points at ../../governor-airflow and projects.py rejects a missing path. No logs/smoke-*.json exists, so the README says real cloud smoke has not been run. checkov and the Mermaid diagrams have not executed; the first CI run and GitHub's renderer are the check. Carry-over: .gitignore has no terraform.tfvars, backend.tf, or *.tfplan rule, so a local copy fails test_no_tfvars_committed and test_no_backend_block_in_envs. Scripts need PowerShell 7.2+.
+
+## Z1 result
+*Azure data landing zone part 1 (lake, vault, identity, env) with mock-provider tests, 21 Dec 2026 18:05.*
+
+Implementer `cursor-composer`; reviewers `cursor-grok-medium-fast`: pass; 4 fix loop(s); branch `factory/Z1`.
+
+| check | ok | detail |
+|---|---|---|
+| module main.tf exists | yes |  |
+| azurerm pinned to 4.x | yes |  |
+| lake is ADLS Gen2 (HNS on) | yes |  |
+| shared keys off | yes |  |
+| no public blobs | yes |  |
+| TLS 1.2 | yes |  |
+| containers from a variable | yes |  |
+| key vault uses RBAC | yes |  |
+| no key vault access policies | yes |  |
+| Terraform holds no secret values | yes |  |
+| user-assigned identity | yes |  |
+| data-plane roles | yes |  |
+| no subscription-scope roles | yes |  |
+| no Databricks yet (Z2) | yes |  |
+| outputs carry no keys | yes |  |
+| outputs present | yes |  |
+| mock provider tests | yes |  |
+| env configures azurerm with Entra storage auth | yes |  |
+| env has no backend block | yes |  |
+| example tfvars only | yes |  |
+| azurerm recorded in versions.yaml | yes |  |
+| no secrets in repo files | yes |  |
+| terraform fmt | yes |  |
+| init terraform/modules/data-landing-zone-azure | yes | If you ever set or change modules or backend configuration for Terraform, | rerun this command to reinitialize your work |
+| validate terraform/modules/data-landing-zone-azure | yes | Success! The configuration is valid. |
+| init terraform/envs/azure-dlz | yes | If you ever set or change modules or backend configuration for Terraform, | rerun this command to reinitialize your work |
+| validate terraform/envs/azure-dlz | yes | Success! The configuration is valid. |
+| terraform test terraform/modules/data-landing-zone-azure | yes | tests/main.tftest.hcl... pass |  | Success! 7 passed, 0 failed. |
+| terraform/modules/data-landing-zone-azure has a test file | yes |  |
+| pytest tests | yes | 99 passed in 0.81s |
+| required tests present | yes | 4 found |
+
+Review: Z1 matches spec §14: ADLS Gen2 with HNS and shared keys off, RBAC-only Key Vault, user-assigned identity with Storage Blob Data Contributor and Key Vault Secrets User at resource scope, Entra-auth env, and mock-provider tests. accept_z1 passed, including validate against azurerm 4.81.0. Outputs carry no keys or SAS.
+
+For Amir: Databricks availability in germanywestcentral and no_public_ip without VNet injection are still unverified and belong to Z2. This review did not re-run terraform; it relied on the recorded accept_z1 pass against locked azurerm 4.81.0.
+
+## Additions for Z2
+Z2 adds count-guarded azurerm_databricks_access_connector (SystemAssigned) and azurerm_databricks_workspace sku=premium, both gated by enable_databricks (already a module/env input, default true). Connector gets Storage Blob Data Contributor on the lake; set custom_parameters.no_public_ip = true and an explicit managed resource group name. Leave a locals comment in main.tf marks the insertion point. Tests must cover enable_databricks false (no workspace/connector) and true (premium + connector storage role). Verify Databricks in germanywestcentral and whether no_public_ip needs VNet injection. mock_provider azurerm tests already passed with override_data UUIDs and no features {} stub. Keep azurerm ~> 4.81 / locked 4.81.0, storage_use_azuread = true, and Key Vault flag rbac_authorization_enabled. Storage and vault names use random_string. Unity Catalog, private endpoints, and diagnostics stay out of scope.

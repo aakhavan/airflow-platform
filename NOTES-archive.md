@@ -405,3 +405,39 @@ For Amir: Before the first real smoke run: use PowerShell 7.2+ (the scripts rely
 - The whole smoke.ps1, plan.ps1, tunnel.ps1 and remote-state.ps1 path was run only with -WhatIf. The real CLI flags (`s3api create-bucket --object-ownership`, `gcloud storage buckets update --versioning --public-access-prevention`, `ssm describe-instance-information`) come from the CLI docs as known and have not been run.
 - `.gitignore` has no `*.tfvars` or `*.tfplan` rule. `test_no_tfvars_committed` and `test_no_backend_block_in_envs` check the disk, so a local `terraform.tfvars` or the `backend.tf` that remote-state.ps1 writes makes pytest fail on Amir's machine. Plan files go to `logs/`, which is ignored. Options: ignore `terraform.tfvars`, or have the tests check `git ls-files`.
 
+## S10 result (implementer)
+README rewritten (what/why, quick start, add a project, targets, cost and safety, configuration and secrets, limits and future targets, repo map, CI), `docs/architecture.md` (two Mermaid flowcharts: local, cloud), `docs/learning/airflow-platform.md` (7 design choices + 8 Q&A), MIT `LICENSE`, and an optional `checkov` CI job (`bridgecrewio/checkov-action@v12`, `soft_fail: true`). accept_s10 passes; pytest 95 passed.
+
+## Open questions (S10)
+- The default `projects/projects.yaml` points governor at `../../governor-airflow/...`, and `projects.py` rejects missing paths, so a stranger's clone fails `up.ps1` without a governor checkout. The README tells them to use `-Projects projects/ci.yaml`. A cleaner fix (an examples-only default registry, or an optional flag per project) is outside S10's paths.
+- No `logs/smoke-*.json` exists, so the README says "smoke-tested: not yet". The checkov job and the Mermaid diagrams were not run or rendered here; the first CI run and GitHub's renderer are the real check.
+
+## Additions for S10
+All cloud scripts dot-source scripts/_cloud.ps1; add new cloud calls only via Invoke-Cloud / Invoke-Terraform (ShouldProcess-guarded, returns $null under -WhatIf, sets $CloudExitCode, -AllowFailure, -PassThru). Terraform falls back to docker hashicorp/terraform:1.13 when not on PATH. stack status --url returns remote=True, mem_mb=0 and uses the unauthenticated /api/v2/monitor/health; trigger/wait --url authenticate with local stack/.env credentials (defaults airflow/airflow). Open items carried over: .gitignore lacks terraform.tfvars, backend.tf and *.tfplan rules, and test_no_tfvars_committed / test_no_backend_block_in_envs check the disk, so a local tfvars or the backend.tf that remote-state.ps1 writes breaks pytest locally (option: ignore those files or switch tests to git ls-files). tflint and the terraform CI job have not run yet; the first CI run on this branch is the real check. Scripts require PowerShell 7.2+ (utf8NoBOM, ConvertFrom-Json -AsHashtable, native stderr semantics). The acceptance stub trick (logs/stub_bin on PATH recording calls) is reusable for any future -WhatIf check.
+
+## S10 result
+*README, architecture diagram and the learning page, 14 Nov 2026 02:44.*
+
+Implementer `claude-tc-opus`; reviewers `cursor-grok`: pass, `claude-tc-fable`: pass; 0 fix loop(s); branch `factory/S10`.
+
+| check | ok | detail |
+|---|---|---|
+| README section: quick start | yes |  |
+| README section: add a project | yes |  |
+| README section: targets | yes |  |
+| README section: cost | yes |  |
+| README section: limits | yes |  |
+| README section: repo map | yes |  |
+| README has no TODO | yes |  |
+| Kubernetes named as future target | yes |  |
+| two mermaid diagrams | yes | 2 |
+| mermaid blocks start with a diagram type | yes |  |
+| learning page exists | yes |  |
+| LICENSE is MIT | yes |  |
+| relative links resolve | yes |  |
+| no secrets in repo files | yes |  |
+
+Review: cursor-grok: pass | claude-tc-fable: pass
+
+For Amir: The first quick-start snippet is pwsh scripts/up.ps1, which fails without a sibling governor checkout; the next paragraph gives -Projects projects/ci.yaml. The diagram subtitle on the local subgraph says image airflow-platform:local, which is the Airflow image; postgres and docker-proxy use their own images. Interview answer 7 says the TTL deletes the VM even if everything else fails; on AWS that still depends on cloud-init scheduling shutdown. The README states shutdown, then terminate.
+

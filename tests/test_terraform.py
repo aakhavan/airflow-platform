@@ -10,8 +10,9 @@ TF = ROOT / "terraform"
 TEMPLATE = TF / "templates" / "cloud-init.yaml.tftpl"
 AWS = TF / "modules" / "airflow-vm-aws"
 GCP = TF / "modules" / "airflow-vm-gcp"
+AZURE_DLZ = TF / "modules" / "data-landing-zone-azure"
 MODULES = {"aws": AWS, "gcp": GCP}
-PROVIDERS = {"aws": "hashicorp/aws", "gcp": "hashicorp/google"}
+PROVIDERS = {"aws": "hashicorp/aws", "gcp": "hashicorp/google", "azurerm": "hashicorp/azurerm"}
 TEMPLATE_VARS = {"repo_url", "repo_ref", "cloud", "secret_names", "secret_prefix", "ttl_minutes", "region"}
 DEFAULT_SECRETS = ("AIRFLOW__API_AUTH__JWT_SECRET", "FERNET_KEY", "_AIRFLOW_WWW_USER_PASSWORD")
 
@@ -139,3 +140,39 @@ def test_envs_have_the_same_shape():
         env = TF / "envs" / cloud
         assert {f.name for f in env.glob("*.tf")} == {"main.tf", "variables.tf", "outputs.tf"}, cloud
         assert f'source = "../../modules/{mod.name}"' in (env / "main.tf").read_text(encoding="utf-8")
+
+
+def test_azure_dlz_versions_recorded():
+    versions = yaml.safe_load((ROOT / "stack" / "versions.yaml").read_text(encoding="utf-8"))["terraform"]
+    constraint = versions["providers"]["hashicorp/azurerm"]["constraint"]
+    for f in (AZURE_DLZ / "versions.tf", TF / "envs" / "azure-dlz" / "main.tf"):
+        text = f.read_text(encoding="utf-8")
+        assert f'required_version = "{versions["required_version"]}"' in text, f.name
+        assert re.search(rf'version\s*=\s*"{re.escape(constraint)}"', text), f.name
+
+
+def test_azure_dlz_storage_locked_down():
+    main = (AZURE_DLZ / "main.tf").read_text(encoding="utf-8")
+    assert "is_hns_enabled                  = true" in main or re.search(r"is_hns_enabled\s*=\s*true", main)
+    assert re.search(r"shared_access_key_enabled\s*=\s*false", main)
+    assert re.search(r"allow_nested_items_to_be_public\s*=\s*false", main)
+    assert re.search(r'min_tls_version\s*=\s*"TLS1_2"', main)
+
+
+def test_azure_dlz_key_vault_rbac_only():
+    main = (AZURE_DLZ / "main.tf").read_text(encoding="utf-8")
+    assert "azurerm_key_vault" in main
+    assert re.search(r"rbac_authorization_enabled\s*=\s*true", main) or re.search(
+        r"enable_rbac_authorization\s*=\s*true", main
+    )
+    assert "access_policy" not in main
+    assert "azurerm_key_vault_secret" not in main
+
+
+def test_azure_dlz_env_shape():
+    env = TF / "envs" / "azure-dlz"
+    assert {f.name for f in env.glob("*.tf")} == {"main.tf", "variables.tf", "outputs.tf"}
+    assert (env / "terraform.tfvars.example").is_file()
+    main = (env / "main.tf").read_text(encoding="utf-8")
+    assert 'source = "../../modules/data-landing-zone-azure"' in main
+    assert not re.search(r"\bbackend\s+\"", _strip_comments(main))

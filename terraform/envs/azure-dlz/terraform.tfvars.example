@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars and never commit it (tests/test_terraform.py fails on any *.tfvars).
+subscription_id = "00000000-0000-0000-0000-000000000000"
+name_prefix     = "datalz01"
+environment     = "dev"
+location        = "germanywestcentral"
+# admin_object_ids = ["00000000-0000-0000-0000-000000000001"]
+# enable_databricks = false
+# key_vault_purge_protection = false
+tags = {
+  owner = "<you>"
+}

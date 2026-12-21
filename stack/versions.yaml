@@ -34,6 +34,9 @@ terraform:                    # S7: modules and envs pin these; tests/test_terra
     hashicorp/google:         # S8: scheduling.max_run_duration + instance_termination_action validate in the GA provider
       constraint: "~> 7.0"
       locked: 7.46.2          # .terraform.lock.hcl in the module and envs/gcp, 2026-11-14
+    hashicorp/azurerm:        # Z1: RBAC Key Vault + Entra-only storage in the 4.x line (stay on 4.x, not 5.x)
+      constraint: "~> 4.81"
+      locked: 4.81.0          # .terraform.lock.hcl in the module and envs/azure-dlz
 image_size:
   local_mb: 3078
   provider_layer_mb: 5
