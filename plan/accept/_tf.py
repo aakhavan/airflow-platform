@@ -10,7 +10,9 @@ from _common import ROOT, check, run, tail  # noqa: E402
 
 TF_IMAGE = os.environ.get("PLATFORM_TF_IMAGE", "hashicorp/terraform:1.13")
 NO_CREDS = {k: "" for k in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_PROFILE",
-                            "GOOGLE_APPLICATION_CREDENTIALS", "CLOUDSDK_CONFIG")}
+                            "GOOGLE_APPLICATION_CREDENTIALS", "CLOUDSDK_CONFIG",
+                            "ARM_CLIENT_ID", "ARM_CLIENT_SECRET", "ARM_TENANT_ID", "ARM_SUBSCRIPTION_ID",
+                            "ARM_USE_OIDC", "ARM_USE_MSI", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_TENANT_ID")}
 
 
 def tf(args: list[str], rel: str, timeout: float = 900):

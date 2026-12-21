@@ -271,3 +271,37 @@ When reality differs from this spec, follow reality and write one line under "Op
 3. Platform S5–S10.
 
 Claude (chat) checks in every 30 minutes. It approves non-HUMAN gates it is confident about, and sends a phone notice for a step that fails twice, for A1, S5 and S10.
+
+## 14. Azure data landing zone (Z1–Z3, plan-azure.yaml, added 21 Dec 2026)
+
+**What it is.** A reusable Terraform module that gives one team or project a safe, ready "home" for data work on Azure: a lake, a secret store, a keyless identity and a Databricks workspace wired to the lake. It is a **data** landing zone for one team, not an enterprise landing zone (no management groups, Azure Policy, hub networking or subscription vending). It does not touch the Airflow VM modules; Airflow (or Hallmark, or an MLOps job) consumes its outputs later.
+
+**Layout.** `terraform/modules/data-landing-zone-azure/` (module, `tests/*.tftest.hcl`) and `terraform/envs/azure-dlz/` (root config: `main.tf`, `variables.tf`, `outputs.tf`, plus `terraform.tfvars.example`). The env configures `provider "azurerm" { features {} storage_use_azuread = true }`; the module never configures a provider.
+
+**Inputs** (module): `name_prefix` (validated: lowercase letters and digits, 3–10 chars), `environment` (`dev`|`test`|`prod`), `location` (default `germanywestcentral`, verify Databricks is offered there, else `westeurope`), `tags` (map, merged with `{managed_by = "terraform", component = "data-landing-zone"}`), `containers` (default `["bronze", "silver", "gold"]`), `admin_object_ids` (list, default `[]`: Entra object IDs that get *Key Vault Secrets Officer* and *Storage Blob Data Owner*), `enable_databricks` (default `true`), `key_vault_purge_protection` (default `false`, so dev stacks can be destroyed and recreated; set true for prod).
+
+**Resources and rules:**
+
+| Part | Resource | Rules (tested) |
+|---|---|---|
+| Group | `azurerm_resource_group` `rg-<prefix>-<env>-dlz` | tags on every taggable resource |
+| Lake | `azurerm_storage_account` (StorageV2, `is_hns_enabled = true`, LRS default) + one `azurerm_storage_container` per entry in `containers` | `shared_access_key_enabled = false` (Entra auth only), `allow_nested_items_to_be_public = false`, `min_tls_version = "TLS1_2"`, `https_traffic_only_enabled = true`; blob soft delete 7 days |
+| Secrets | `azurerm_key_vault` (standard) | RBAC authorization on, **no `access_policy` blocks**, soft delete 7 days, purge protection from the variable; **no `azurerm_key_vault_secret`**: Terraform never holds a secret value |
+| Identity | `azurerm_user_assigned_identity` `id-<prefix>-<env>-dlz` | role assignments: *Storage Blob Data Contributor* on the storage account, *Key Vault Secrets User* on the vault. No subscription-scope roles. |
+| Databricks (Z2) | `azurerm_databricks_access_connector` (SystemAssigned) + `azurerm_databricks_workspace` (`sku = "premium"`, needed for Unity Catalog), both `count`-guarded by `enable_databricks` | connector gets *Storage Blob Data Contributor* on the storage account; `custom_parameters { no_public_ip = true }` (secure cluster connectivity); managed resource group name set explicitly |
+
+**Outputs:** `resource_group_name`, `storage_account_name`, `storage_account_id`, `dfs_endpoint`, `container_urls` (map, `abfss://<container>@<account>.dfs.core.windows.net/`), `key_vault_name`, `key_vault_uri`, `identity_id`, `identity_client_id`, `identity_principal_id`, and from Z2 `databricks_workspace_url`, `databricks_workspace_id`, `access_connector_id` (null when disabled). **No output may carry a key, connection string or SAS.**
+
+**Out of scope (next steps, written up in Z3):** the Unity Catalog metastore, storage credential and external locations (they need the `databricks` provider at account level), private endpoints / VNet injection, diagnostic settings to Log Analytics, CI with OIDC to Azure, and a real `apply` (Amir, January, on his own subscription).
+
+**Tests** (`terraform test`, `mock_provider "azurerm"`, `command = plan`): storage is HNS with shared keys off and no public blobs; the containers match the variable; the vault uses RBAC and has no access policies; the identity has exactly the two data-plane roles; with `enable_databricks = false` there is no workspace and no connector; with it on, the workspace is premium and the connector has the storage role. `azurerm_client_config` and similar data sources need `override_data` with valid UUIDs in tests (mock values are random strings). Pin `azurerm` `~> 4.x` (record the locked version in `stack/versions.yaml`); verify attribute names against the locked provider version (some were renamed in 4.x, e.g. the Key Vault RBAC flag).
+
+**Testing never touches Azure:** `fmt`, `init -backend=false`, `validate`, `test` only. `plan/accept/_tf.py` blanks the `ARM_*` and `AZURE_*` variables.
+
+**Verify first (add to §12 findings in `NOTES.md`):** azurerm 4.x attribute names used above; Databricks availability in `germanywestcentral`; whether `no_public_ip = true` needs VNet injection on the current provider; whether `mock_provider` needs a `features {}` stub for azurerm.
+
+| Step | Title | Implementer | Reviewer | Gate |
+|---|---|---|---|---|
+| Z1 | Lake, vault, identity and the env, with tests | Composer | Grok Medium-Fast | — |
+| Z2 | Databricks workspace and access connector, with tests | Composer | Grok Medium-Fast | — |
+| Z3 | Learning page, README section, first-apply runbook | Composer | Grok Medium-Fast | **HUMAN** (Amir reads it) |

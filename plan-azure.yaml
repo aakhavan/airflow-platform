@@ -1,0 +1,48 @@
+# Azure data landing zone Z1-Z3, 21 Dec 2026. Spec: docs/spec.md §14. Written by Claude (chat) for Amir.
+# project_type: infra   (bench tag; the plan schema has no field yet, so pass it when collecting:
+#                        see "After the run" below)
+# Pairing: Composer implements, Grok Medium-Fast reviews. Both on Cursor quota: no Claude or Antigravity use.
+#   Composer x Grok is not benchmarked yet (round 2 had Composer x Opus 9/9 with 9 fix loops, Sonnet x Grok 8/9);
+#   this run is the first `infra` record. Composer (Cursor) and Grok (xAI) are different model families.
+# Before locking: commit spec §14, plan-azure.yaml, plan/prompts/Z*.md, plan/accept/accept_z*.py and the _tf.py change.
+# Then: factory lock --plan plan-azure.yaml
+#       factory run  --plan plan-azure.yaml
+# After the run: factory bench collect <this repo> --label "azure-dlz infra composer x grok-mf"
+#   and tag the record project_type: infra (by hand until the field exists).
+project: airflow-platform-azure
+notes: NOTES.md
+agents: AGENTS.md
+defaults:
+  max_fix_loops: 2
+  timeout_min: 45              # first init downloads the azurerm provider (~250 MB)
+  run_budget_usd: 12
+  step_budget_usd: 5
+  review_budget_usd: {design: 2.0, mechanical: 0.75}
+roles:
+  design:     {implementer: [cursor-composer], reviewer: [cursor-grok-medium-fast]}
+  mechanical: {implementer: [cursor-composer], reviewer: [cursor-grok-medium-fast]}
+steps:
+  - id: Z1
+    title: Azure data landing zone part 1 (lake, vault, identity, env) with mock-provider tests
+    tier: design
+    prompt: plan/prompts/Z1.md
+    accept: plan/accept/accept_z1.py
+    allowed_paths: [terraform/modules/data-landing-zone-azure/, terraform/envs/azure-dlz/, stack/versions.yaml, tests/test_terraform.py, .gitignore]
+    human_gate: false
+    review_focus: "shared keys off and HNS on; vault RBAC-only with no access policies and no secret resources; identity has only the two data-plane roles at resource scope; outputs carry no keys or SAS; tests assert the rules instead of restating the code; azurerm 4.x attribute names checked against the locked version"
+  - id: Z2
+    title: Databricks workspace and access connector with mock-provider tests
+    tier: design
+    prompt: plan/prompts/Z2.md
+    accept: plan/accept/accept_z2.py
+    allowed_paths: [terraform/modules/data-landing-zone-azure/, terraform/envs/azure-dlz/, stack/versions.yaml, tests/test_terraform.py]
+    human_gate: false
+    review_focus: "premium SKU; both resources count-guarded and outputs null when disabled; connector (not the user identity) gets the storage role for Unity Catalog; no_public_ip finding recorded honestly; AWS and GCP modules untouched"
+  - id: Z3
+    title: Learning page, README section and the first-apply runbook
+    tier: mechanical
+    prompt: plan/prompts/Z3.md
+    accept: plan/accept/accept_z3.py
+    allowed_paths: [docs/azure-dlz.md, README.md]
+    human_gate: true
+    review_focus: "plain English for an Azure beginner; twins table correct; runbook sets a budget alert before apply, never starts a cluster, destroys and checks the managed resource group and soft-deleted vault; no price stated as fact; no claim that a real apply happened"
