@@ -104,6 +104,13 @@ the task link opens the report in governor's Streamlit app. See [docs/projects/g
 | `aws` | Terraform module `airflow-vm-aws` and `envs/aws` | `fmt`, `validate`, `tflint` and `terraform test` with **mock providers** (no account, no cost) |
 | `gcp` | Terraform module `airflow-vm-gcp` and `envs/gcp` | The same, with mock providers |
 
+### Azure data landing zone
+
+A separate Terraform target provisions a small **data landing zone** on Azure (lake, Key Vault, user-assigned
+identity, optional Databricks workspace)—not the Airflow VM. Module:
+`terraform/modules/data-landing-zone-azure`; env: `terraform/envs/azure-dlz`. CI tests it with mock providers only.
+Learn the parts, access model, and January first-apply steps in [docs/azure-dlz.md](docs/azure-dlz.md).
+
 **Smoke-tested in a real cloud: not yet.** The scripts `plan.ps1`, `smoke.ps1`, `tunnel.ps1` and
 `remote-state.ps1` have only run with `-WhatIf`. A real smoke run writes `logs/smoke-<target>-<ts>.json`; none
 exists yet.

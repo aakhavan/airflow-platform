@@ -1,7 +1,7 @@
 # NOTES
 
 ## Current state
-Z2 is in place on the Azure data landing zone: a count-guarded premium Databricks workspace with no_public_ip and an explicit managed resource group, plus a SystemAssigned access connector that receives Storage Blob Data Contributor on the lake. Module and env outputs expose workspace URL, workspace ID, and connector ID, or null when enable_databricks is false. Mock-provider tests cover the default and disabled cases. AWS and GCP modules are unchanged. Offline accept_z2, terraform test, and pytest passed. No Azure apply has been run; germanywestcentral Databricks availability remains unverified.
+Z3 docs are in place. docs/azure-dlz.md explains the Azure data landing zone for an AWS/GCP reader: parts with GCP and AWS twins, keyless access with a mermaid diagram, how other projects consume outputs, what mock-provider tests cover, a January first-apply runbook (budget alert first, no cluster, destroy, managed resource group and vault purge checks), and five interview answers. README links the page under Targets. Terraform is unchanged. No Azure apply has been run.
 
 ## Open questions
 - S1 verify (auth manager): the official 3.3.2 compose file uses the **FAB auth manager** (`airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager`), not Simple as spec §4 assumed. Its documented local admin login is `_AIRFLOW_WWW_USER_USERNAME` / `_AIRFLOW_WWW_USER_PASSWORD` = airflow / airflow, created by airflow-init. We kept FAB.
@@ -83,3 +83,6 @@ For Amir: No live Azure apply. Databricks in germanywestcentral is still unverif
 
 ## Additions for Z3
 Z3 writes the learning page, README section, and first-apply runbook. When enable_databricks is true (default), the module creates azurerm_databricks_workspace.dlz (sku premium, no_public_ip true, managed RG rg-<prefix>-<env>-dbx-mrg) and azurerm_databricks_access_connector.lake (SystemAssigned) with Storage Blob Data Contributor on the lake. Outputs databricks_workspace_url, databricks_workspace_id, and access_connector_id are null when enable_databricks is false. Env azure-dlz already passed enable_databricks and now re-exports those outputs. Unity Catalog metastore, storage credential, external locations, private endpoints, and diagnostics remain out of scope and need the databricks provider. No Azure apply was run. NOTES Open questions (Z2): locked azurerm 4.81.0 validate/test accepted no_public_ip without VNet injection fields; live apply and Databricks availability in germanywestcentral were not checked. Keep testing offline with mock_provider.
+
+## Additions for the next plan
+Z3 is the last Azure step. The human gate is Amir reading docs/azure-dlz.md. A real apply is still unrun. Databricks availability in germanywestcentral remains unverified; the page names westeurope as the fallback. Unity Catalog, private endpoints, diagnostics, and CI OIDC stay out of scope.

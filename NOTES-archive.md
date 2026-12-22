@@ -497,3 +497,29 @@ For Amir: Databricks availability in germanywestcentral and no_public_ip without
 ## Additions for Z2
 Z2 adds count-guarded azurerm_databricks_access_connector (SystemAssigned) and azurerm_databricks_workspace sku=premium, both gated by enable_databricks (already a module/env input, default true). Connector gets Storage Blob Data Contributor on the lake; set custom_parameters.no_public_ip = true and an explicit managed resource group name. Leave a locals comment in main.tf marks the insertion point. Tests must cover enable_databricks false (no workspace/connector) and true (premium + connector storage role). Verify Databricks in germanywestcentral and whether no_public_ip needs VNet injection. mock_provider azurerm tests already passed with override_data UUIDs and no features {} stub. Keep azurerm ~> 4.81 / locked 4.81.0, storage_use_azuread = true, and Key Vault flag rbac_authorization_enabled. Storage and vault names use random_string. Unity Catalog, private endpoints, and diagnostics stay out of scope.
 
+## Z3 result
+*Learning page, README section and the first-apply runbook, 22 Dec 2026 12:27.*
+
+Implementer `cursor-composer`; reviewers `cursor-grok-medium-fast`: pass, `claude-me-sonnet`: pass; 2 fix loop(s); branch `factory/Z3`.
+
+| check | ok | detail |
+|---|---|---|
+| learning page exists | yes |  |
+| all sections, in order | yes | missing: [] |
+| a mermaid diagram with a type | yes |  |
+| twins table names GCP and AWS | yes |  |
+| runbook has destroy and budget alert | yes |  |
+| prices marked to check | yes |  |
+| no real IDs | yes |  |
+| no claim of a real apply | yes |  |
+| README links the page | yes |  |
+| link spec.md resolves | yes |  |
+| link runbook.md resolves | yes |  |
+| terraform files still present | yes |  |
+| no secrets in repo files | yes |  |
+| pytest tests | yes | 101 passed in 0.81s |
+
+Review: cursor-grok-medium-fast: pass | claude-me-sonnet: pass
+
+For Amir: cursor-grok-medium-fast: NOTES.md still says README unchanged, but README.md already has the Azure section from the first implement. The first apply is for you to run. Databricks in germanywestcentral is unverified. | claude-me-sonnet: NOTES.md says 'README unchanged', but README.md gained 7 lines. It is cosmetic and harmless.
+
