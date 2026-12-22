@@ -1,0 +1,27 @@
+# P1 policy as code for the Azure data landing zone, 22 Dec 2026. Spec: docs/spec.md §15. Written by Claude (chat) for Amir.
+# project_type: infra   (bench tag; tag the record by hand at `bench collect`)
+# Pairing: Composer implements, Grok Medium-Fast reviews; Cursor quota only.
+# Before locking: commit spec §15, plan-policy.yaml, plan/prompts/P1.md, plan/accept/accept_p1.py.
+# Then: factory lock --plan plan-policy.yaml ; factory supervise --plan plan-policy.yaml --start --auto-recover
+# Needs: Cursor CLI logged in (agent status) and Docker Desktop running (Conftest and Terraform images).
+project: airflow-platform-policy
+notes: NOTES.md
+agents: AGENTS.md
+defaults:
+  max_fix_loops: 2
+  timeout_min: 40
+  run_budget_usd: 6
+  step_budget_usd: 5
+  review_budget_usd: {design: 2.0, mechanical: 0.75}
+roles:
+  design:     {implementer: [cursor-composer], reviewer: [cursor-grok-medium-fast]}
+  mechanical: {implementer: [cursor-composer], reviewer: [cursor-grok-medium-fast]}
+steps:
+  - id: P1
+    title: Conftest policies DLZ-001..008 with Rego tests and bad fixtures; learning-page fixes
+    tier: design
+    prompt: plan/prompts/P1.md
+    accept: plan/accept/accept_p1.py
+    allowed_paths: [policy/, stack/versions.yaml, tests/test_policy.py, docs/azure-dlz.md, README.md]
+    human_gate: false
+    review_focus: "each rule is checked against the real hcl2 parse shape (findings recorded), not an assumed one; every rule has a firing and a non-firing Rego test; each bad fixture breaks exactly one rule; DLZ-006 cannot be fooled by a resource-group scope; the docs say policies read source, not computed values; no terraform/ edits"

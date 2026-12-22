@@ -305,3 +305,32 @@ Claude (chat) checks in every 30 minutes. It approves non-HUMAN gates it is conf
 | Z1 | Lake, vault, identity and the env, with tests | Composer | Grok Medium-Fast | — |
 | Z2 | Databricks workspace and access connector, with tests | Composer | Grok Medium-Fast | — |
 | Z3 | Learning page, README section, first-apply runbook | Composer | Grok Medium-Fast | **HUMAN** (Amir reads it) |
+
+## 15. Policy as code for the Azure data landing zone (P1, plan-policy.yaml, added 22 Dec 2026)
+
+**What it is.** A small set of OPA/Rego policies, run with **Conftest**, that check the Azure module's Terraform source *before* any plan or apply. It turns the §14 security rules into machine-checked guardrails ("policy as code"), so a future change, by a human or an agent, that switches shared keys back on or drops RBAC fails a check instead of reaching a cloud. Offline only: Conftest parses the `.tf` files with its `hcl2` parser. No `terraform plan`, no Azure login.
+
+**Layout.** `policy/azure/` holds the policies (`*.rego`, package `main`), their Rego unit tests (`*_test.rego`) and bad examples (`policy/azure/fixtures/bad_*.tf`, one per rule, each a minimal resource that breaks exactly that rule). The Conftest image is pinned in `stack/versions.yaml` under `policy: {conftest_image: "openpolicyagent/conftest:v<x.y.z>"}` (check the current release). Conftest runs only through `plan/accept/accept_p1.py` (local `conftest` if on PATH, else that Docker image), like Terraform.
+
+**Rules** (every `deny` message starts with its ID, e.g. `DLZ-001: storage account <name> must set shared_access_key_enabled = false`):
+
+| ID | Resource | Rule |
+|---|---|---|
+| DLZ-001 | `azurerm_storage_account` | `shared_access_key_enabled` is `false` |
+| DLZ-002 | `azurerm_storage_account` | `is_hns_enabled` is `true` |
+| DLZ-003 | `azurerm_storage_account` | `min_tls_version` is `"TLS1_2"` and `allow_nested_items_to_be_public` is `false` |
+| DLZ-004 | `azurerm_key_vault` | RBAC authorization on (`rbac_authorization_enabled = true`) and no `access_policy` block |
+| DLZ-005 | any | no `azurerm_key_vault_secret` resource (Terraform never holds secret values) |
+| DLZ-006 | `azurerm_role_assignment` | `scope` is not a literal subscription or management-group scope (a string starting `/subscriptions/` without `/resourceGroups/`, or `/providers/Microsoft.Management/`) |
+| DLZ-007 | `azurerm_databricks_workspace` | `sku` is `"premium"` |
+| DLZ-008 | taggable resources (resource group, storage account, key vault, user-assigned identity, Databricks workspace and access connector) | a `tags` attribute is present (values come from `local.tags`, which the parser cannot evaluate, so presence is the check) |
+
+**Parser facts to verify** (record findings in `NOTES.md`): how the `hcl2` parser shapes `resource` blocks (map of type → name → attributes, values possibly in lists), how it renders literals (booleans stay booleans) versus expressions (`"${var.x}"` strings), and whether `count`-guarded resources look different. Policies must work on the real shape, not an assumed one.
+
+**Tests:** `conftest verify -p policy/azure` runs the Rego unit tests (at least one passing and one failing input per rule). `conftest test --parser hcl2 -p policy/azure` on the module's `.tf` files passes with zero failures. Each `fixtures/bad_*.tf` fails and its output contains that rule's ID.
+
+**Also in P1** (learning-page corrections from the Z3 read-through, in `docs/azure-dlz.md`): (1) the runbook says the Databricks 14-day trial and clusters need a pay-as-you-go subscription (a free-trial subscription is not enough); (2) the connector sentence says the connector's identity gets *Storage Blob Data Contributor* on the storage account; (3) the interview answer on testing mentions the mocked `apply` run, not only `plan`; (4) the vault purge step is marked optional (the name has a random suffix); (5) a short "Policy checks" section: what each DLZ rule protects, how to run it, and that policies read source, not a plan (so they cannot see values computed at apply time).
+
+| Step | Title | Implementer | Reviewer | Gate |
+|---|---|---|---|---|
+| P1 | Conftest policies DLZ-001–008 with Rego tests and bad fixtures; learning-page fixes | Composer | Grok Medium-Fast | — |
