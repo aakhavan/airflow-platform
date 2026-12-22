@@ -45,8 +45,8 @@ This module uses two identities:
 1. **User-assigned identity** (`id-…-dlz`): for your workloads. It gets **Storage Blob Data Contributor** on the
    storage account (read and write blobs) and **Key Vault Secrets User** on the vault (read secrets only). These are
    **RBAC data-plane** roles: they touch data, not ARM control-plane settings.
-2. **Databricks access connector** (SystemAssigned): for Databricks to read and write the lake; it gets the same
-   **Storage Blob Data Contributor** role on the connector’s principal.
+2. **Databricks access connector** (SystemAssigned): for Databricks to read and write the lake; the connector’s
+   identity gets **Storage Blob Data Contributor** on the storage account.
 
 The storage account has **`shared_access_key_enabled = false`**, so there is no storage account key to leak. Clients
 must use Entra ID (OAuth), which is what managed identities use under the hood.
@@ -122,11 +122,43 @@ consume later.
 
 ---
 
+## Policy checks
+
+**What they are.** Rego policies under `policy/azure/` run offline with [Conftest](https://www.conftest.dev/)
+against the module’s `.tf` source (not `terraform plan` output). They encode the same security rules as spec section
+14: no storage shared keys, HNS lake, TLS and public-access settings, RBAC Key Vault without legacy access policies,
+no `azurerm_key_vault_secret` resources, no subscription-wide role assignments, Premium Databricks, and required
+`tags` on taggable resources.
+
+| ID | Protects |
+|----|----------|
+| DLZ-001 | Storage accounts must not enable shared access keys (Entra-only). |
+| DLZ-002 | Lake storage must use hierarchical namespace (ADLS Gen2). |
+| DLZ-003 | Minimum TLS 1.2 and no nested public blob access. |
+| DLZ-004 | Key Vault uses RBAC, not `access_policy` blocks. |
+| DLZ-005 | Terraform never declares secret values in state. |
+| DLZ-006 | Role assignments stay on resource scopes, not whole subscriptions or management groups. |
+| DLZ-007 | Databricks workspace SKU is Premium (Unity Catalog path). |
+| DLZ-008 | Taggable resources declare `tags` (values may be `local.tags`; policies only see source). |
+
+**How to run.** Local Conftest on PATH, or the pinned image in `stack/versions.yaml`:
+
+```powershell
+conftest test --parser hcl2 -p policy/azure terraform/modules/data-landing-zone-azure/*.tf
+conftest verify -p policy/azure
+```
+
+CI and `plan/accept/accept_p1.py` run the same checks. Policies read static HCL; they cannot see values only
+computed at apply time (for example the random suffix on vault names).
+
+---
+
 ## First real apply (Amir, January)
 
 **Prerequisites**
 
-1. An Azure **free account** or **pay-as-you-go subscription** you control.
+1. An Azure **free account** or **pay-as-you-go subscription** you control. Databricks’ 14-day trial and any
+   workspace clusters need a **pay-as-you-go** subscription—a free-trial-only subscription is not enough for Databricks.
 2. **Budget alert first** (same idea as AWS/GCP in [runbook.md](runbook.md)): in Cost Management, create a small
    monthly budget (for example €5) with email at 50% and 100% **before** any apply.
 3. **Azure CLI**: install, then `az login`. Confirm with `az account show` (use a display name, not a pasted
@@ -179,9 +211,9 @@ terraform destroy
 1. In the portal, confirm resource group `rg-<prefix>-<env>-dlz` is **gone**.
 2. Confirm managed resource group `rg-<prefix>-<env>-dbx-mrg` is **gone** (Databricks creates it for workspace
    resources).
-3. Key Vault is **soft-deleted** for seven days by default. In Key Vault → **Manage deleted vaults**, find the vault
-   and **purge** it if you need the name free immediately (purge protection must stay off in dev, as in the example
-   tfvars).
+3. Key Vault is **soft-deleted** for seven days by default. In Key Vault → **Manage deleted vaults**, you can
+   **optional**ly purge the soft-deleted vault if you need the name free immediately (the vault name includes a
+   random suffix; purge protection must stay off in dev, as in the example tfvars).
 
 If destroy fails on a role assignment, wait a minute and retry; Entra propagation can lag.
 
@@ -209,9 +241,9 @@ same defaults unless you override them, so structure matches across environments
 
 **How do you test IaC without a cloud?**
 
-`terraform test` runs `plan` with `mock_provider "azurerm"` and assertions on the planned resources—HNS on, shared
-keys off, RBAC vault, exact role counts, Databricks guarded by `enable_databricks`. No credentials and no API calls;
-ARM and `AZURE_*` env vars are blanked in acceptance scripts.
+`terraform test` runs `mock_provider "azurerm"` cases with `command = plan` and `command = apply`, asserting on the
+mocked apply planned resources—HNS on, shared keys off, RBAC vault, exact role counts, Databricks guarded by
+`enable_databricks`. No credentials and no API calls; ARM and `AZURE_*` env vars are blanked in acceptance scripts.
 
 **What would an enterprise landing zone add?**
 

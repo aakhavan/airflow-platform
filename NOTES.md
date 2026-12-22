@@ -1,9 +1,10 @@
 # NOTES
 
 ## Current state
-Z3 docs are in place. docs/azure-dlz.md explains the Azure data landing zone for an AWS/GCP reader: parts with GCP and AWS twins, keyless access with a mermaid diagram, how other projects consume outputs, what mock-provider tests cover, a January first-apply runbook (budget alert first, no cluster, destroy, managed resource group and vault purge checks), and five interview answers. README links the page under Targets. Terraform is unchanged. No Azure apply has been run.
+P1 adds Conftest/Rego policies DLZ-001–008 under policy/azure/ with unit tests and bad fixtures, pins openpolicyagent/conftest:v0.71.1, and extends docs/azure-dlz.md with Policy checks plus the Z3 learning-page fixes. README links the policy section. The Azure module passes every policy offline. No Azure apply has been run.
 
 ## Open questions
+- **P1 (conftest hcl2 parse, `logs/p1-parse.json`):** `resource.<type>.<name>` is a one-element list of attribute maps; nested blocks (`identity`, `blob_properties`, `access_policy`) are lists of objects. Boolean and numeric literals stay JSON booleans/numbers; interpolations become `"${...}"` strings. `count` / `for_each` appear as expression strings on that same map (policies see the guarded resources regardless).
 - S1 verify (auth manager): the official 3.3.2 compose file uses the **FAB auth manager** (`airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager`), not Simple as spec §4 assumed. Its documented local admin login is `_AIRFLOW_WWW_USER_USERNAME` / `_AIRFLOW_WWW_USER_PASSWORD` = airflow / airflow, created by airflow-init. We kept FAB.
 - S1 image size: airflow-platform:local is 3.23 GB, above the 2.5 GB line. All five providers (docker, standard, git, amazon, google) and fab are already preinstalled in `apache/airflow:3.3.2-python3.12` at the constrained versions, and our layer adds about 5 MB. A `CLOUD_PROVIDERS` switch would not shrink anything, so none was added. Only a `-slim` base would, and the spec doesn't allow one.
 - S1: Airflow 3.4.0 is already on PyPI. The plan pins 3.3.x, so we use 3.3.2, the latest 3.3 patch.
@@ -17,6 +18,7 @@ Z3 docs are in place. docs/azure-dlz.md explains the Azure data landing zone for
 
 ## Relocks
 - 21 Dec 2026 16:22: first lock of plan-azure.yaml (Z1-Z3, spec 14, committed d0eba3d); the lock file still held the S0-S10 plan.yaml lock, so nothing in the Azure plan was locked yet. (via supervise, by Claude via chat (delegated by Amir)) (changed: plan-azure.yaml, plan.yaml, plan/accept/_tf.py, plan/accept/accept_z1.py, plan/accept/accept_z2.py, plan/accept/accept_z3.py, plan/prompts/S0.md, plan/prompts/S1.md, plan/prompts/S10.md, plan/prompts/S2.md, plan/prompts/S3.md, plan/prompts/S4.md, plan/prompts/S5.md, plan/prompts/S6.md, plan/prompts/S7.md, plan/prompts/S8.md, plan/prompts/S9.md, plan/prompts/Z1.md, plan/prompts/Z2.md, plan/prompts/Z3.md)
+- 22 Dec 2026 22:10: first lock of plan-policy.yaml (P1, spec 15, committed bf51102); factory lock refused because the repo still held the Azure plan lock (via supervise, by Claude via chat (delegated by Amir)) (changed: plan-azure.yaml, plan-policy.yaml, plan/accept/accept_p1.py, plan/prompts/P1.md, plan/prompts/Z1.md, plan/prompts/Z2.md, plan/prompts/Z3.md)
 
 ## Open questions
 - Volume name: the worktree compose file has no `name:`, so started from `../governor-airflow` its volume is probably `governor-airflow_governor-data`, not the DAG default `governor_governor-data` (which `.env.example` also sets). I could not check: `docker volume ls` was denied. If they differ, the task writes to a fresh empty volume and the API never sees the profile. The acceptance picks the first volume that ends in `governor-data`. Fix after checking: set `AIRFLOW_VAR_GOVERNOR_DATA_VOLUME` in `stack/.env` (or start governor with `-p governor`).
@@ -27,13 +29,6 @@ Z3 docs are in place. docs/azure-dlz.md explains the Azure data landing zone for
 - 13 Nov 21:07 (Claude via chat): S10 prompt gains a short "Configuration and secrets" README section (Amir asked). Needs relock.
 
 - 13 Nov 21:45 (Claude via chat): S5 verdict_stop fixed by hand: new {run_id_safe} placeholder (validator, views, plugin copy, test), governor link uses it, runbook gets --dsn and the worktree .env step, accept_s5 checks the link carries the file stem. relock_resume.
-
-## Z2 result (implement-1 fix)
-Databricks workspace and access connector (Z2) with `databricks.tftest.hcl` null-output assertions when `enable_databricks = false`. Locked azurerm **4.81.0**: `terraform validate` and `terraform test` (including `custom_parameters.no_public_ip = true` with **no** VNet injection fields on the default managed VNet workspace) succeed with mock providers only. `uv run python plan/accept/accept_z2.py` and `uv run pytest -q` pass.
-
-## Open questions (Z2)
-- Z2 verify (azurerm 4.81.0, offline): `no_public_ip = true` on `azurerm_databricks_workspace` is accepted without setting VNet injection parameters; the module keeps the provider default managed VNet. Not confirmed by a live Azure apply.
-- Z2 verify (not checked this loop): Databricks workspace SKU and regional availability in `germanywestcentral` were not validated against Azure Resource Providers or a real subscription. mock_provider tests do not prove region support.
 
 ## Z2 result
 *Databricks workspace and access connector with mock-provider tests, 21 Dec 2026 19:01.*
@@ -85,4 +80,51 @@ For Amir: No live Azure apply. Databricks in germanywestcentral is still unverif
 Z3 writes the learning page, README section, and first-apply runbook. When enable_databricks is true (default), the module creates azurerm_databricks_workspace.dlz (sku premium, no_public_ip true, managed RG rg-<prefix>-<env>-dbx-mrg) and azurerm_databricks_access_connector.lake (SystemAssigned) with Storage Blob Data Contributor on the lake. Outputs databricks_workspace_url, databricks_workspace_id, and access_connector_id are null when enable_databricks is false. Env azure-dlz already passed enable_databricks and now re-exports those outputs. Unity Catalog metastore, storage credential, external locations, private endpoints, and diagnostics remain out of scope and need the databricks provider. No Azure apply was run. NOTES Open questions (Z2): locked azurerm 4.81.0 validate/test accepted no_public_ip without VNet injection fields; live apply and Databricks availability in germanywestcentral were not checked. Keep testing offline with mock_provider.
 
 ## Additions for the next plan
-Z3 is the last Azure step. The human gate is Amir reading docs/azure-dlz.md. A real apply is still unrun. Databricks availability in germanywestcentral remains unverified; the page names westeurope as the fallback. Unity Catalog, private endpoints, diagnostics, and CI OIDC stay out of scope.
+Next step can assume policy/azure holds package main rules DLZ-001–008, fixtures bad_001.tf–bad_008.tf, conftest image openpolicyagent/conftest:v0.71.1 in stack/versions.yaml, and docs/azure-dlz.md Policy checks. Policies parse hcl2 source: resource.<type>.<name> is a one-element list; literals stay JSON types; interpolations are "${...}". DLZ-006 treats /subscriptions/ without /resourceGroups/ and /providers/Microsoft.Management/ as bad literals. CI does not yet run Conftest; acceptance is plan/accept/accept_p1.py. terraform/ was not changed.
+
+## P1 result
+*Conftest policies DLZ-001..008 with Rego tests and bad fixtures; learning-page fixes, 22 Dec 2026 22:16.*
+
+Implementer `cursor-composer`; reviewers `cursor-grok-medium-fast`: pass; 0 fix loop(s); branch `factory/P1`.
+
+| check | ok | detail |
+|---|---|---|
+| policy files present | yes | policy/azure |
+| rego unit tests present | yes |  |
+| all rule IDs DLZ-001..008 in deny messages | yes | missing: [] |
+| deny rules | yes |  |
+| conftest image pinned (not latest) | yes | openpolicyagent/conftest:v0.71.1 |
+| conftest can parse the module | yes |     } |   } | } |
+| conftest verify (Rego unit tests) pass | yes | 16 passed; 16 tests, 16 passed, 0 warnings, 0 failures, 0 exceptions, 0 skipped |
+| real module passes every policy | yes | 32 tests, 32 passed, 0 warnings, 0 failures, 0 exceptions |
+| fixture bad_001.tf exists | yes |  |
+| bad_001.tf is denied by DLZ-001 | yes | FAIL - policy/azure/fixtures/bad_001.tf - main - DLZ-001: storage account bad must set shared_access_key_enabled = false |
+| fixture bad_002.tf exists | yes |  |
+| bad_002.tf is denied by DLZ-002 | yes | FAIL - policy/azure/fixtures/bad_002.tf - main - DLZ-002: storage account bad must set is_hns_enabled = true |  | 8 test |
+| fixture bad_003.tf exists | yes |  |
+| bad_003.tf is denied by DLZ-003 | yes | FAIL - policy/azure/fixtures/bad_003.tf - main - DLZ-003: storage account bad must set min_tls_version = "TLS1_2" and al |
+| fixture bad_004.tf exists | yes |  |
+| bad_004.tf is denied by DLZ-004 | yes | FAIL - policy/azure/fixtures/bad_004.tf - main - DLZ-004: key vault bad must use RBAC (rbac_authorization_enabled = true |
+| fixture bad_005.tf exists | yes |  |
+| bad_005.tf is denied by DLZ-005 | yes | FAIL - policy/azure/fixtures/bad_005.tf - main - DLZ-005: Terraform must not declare azurerm_key_vault_secret resources  |
+| fixture bad_006.tf exists | yes |  |
+| bad_006.tf is denied by DLZ-006 | yes | FAIL - policy/azure/fixtures/bad_006.tf - main - DLZ-006: role assignment bad must not use a subscription or management- |
+| fixture bad_007.tf exists | yes |  |
+| bad_007.tf is denied by DLZ-007 | yes | FAIL - policy/azure/fixtures/bad_007.tf - main - DLZ-007: Databricks workspace bad must set sku = "premium" |  | 8 tests |
+| fixture bad_008.tf exists | yes |  |
+| bad_008.tf is denied by DLZ-008 | yes | FAIL - policy/azure/fixtures/bad_008.tf - main - DLZ-008: azurerm_resource_group bare must declare a tags attribute |  | |
+| connector sentence fixed | yes |  |
+| Databricks trial needs pay-as-you-go | yes |  |
+| testing answer mentions mocked apply | yes |  |
+| purge step marked optional | yes |  |
+| Policy checks section | yes |  |
+| Policy checks right after 'What is tested' | yes |  |
+| README links the policy section | yes |  |
+| terraform/ untouched | yes |  |
+| no secrets in repo files | yes |  |
+| pytest tests | yes | 104 passed in 0.84s |
+| required tests present | yes | 3 found |
+
+Review: P1 adds DLZ-001–008 Conftest policies on the recorded hcl2 shape, 16 Rego tests, eight single-rule bad fixtures, a pinned conftest image, and the learning-page fixes. DLZ-006 allows /subscriptions/.../resourceGroups/... and denies subscription and management-group literals. Docs state policies read source. terraform/ was not edited. Acceptance and pytest passed.
+
+For Amir: DLZ-006 unit tests never feed a resource-group literal or a management-group literal; the Rego does handle both. Policy checks text says CI runs Conftest, but ci.yml has no such step. The purge sentence uses awkward **optional**ly markdown.

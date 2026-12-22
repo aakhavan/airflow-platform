@@ -109,7 +109,8 @@ the task link opens the report in governor's Streamlit app. See [docs/projects/g
 A separate Terraform target provisions a small **data landing zone** on Azure (lake, Key Vault, user-assigned
 identity, optional Databricks workspace)—not the Airflow VM. Module:
 `terraform/modules/data-landing-zone-azure`; env: `terraform/envs/azure-dlz`. CI tests it with mock providers only.
-Learn the parts, access model, and January first-apply steps in [docs/azure-dlz.md](docs/azure-dlz.md).
+Learn the parts, access model, and January first-apply steps in [docs/azure-dlz.md](docs/azure-dlz.md),
+including [Policy checks](docs/azure-dlz.md#policy-checks) (Conftest/Rego on the module source).
 
 **Smoke-tested in a real cloud: not yet.** The scripts `plan.ps1`, `smoke.ps1`, `tunnel.ps1` and
 `remote-state.ps1` have only run with `-WhatIf`. A real smoke run writes `logs/smoke-<target>-<ts>.json`; none

@@ -523,3 +523,10 @@ Review: cursor-grok-medium-fast: pass | claude-me-sonnet: pass
 
 For Amir: cursor-grok-medium-fast: NOTES.md still says README unchanged, but README.md already has the Azure section from the first implement. The first apply is for you to run. Databricks in germanywestcentral is unverified. | claude-me-sonnet: NOTES.md says 'README unchanged', but README.md gained 7 lines. It is cosmetic and harmless.
 
+## Z2 result (implement-1 fix)
+Databricks workspace and access connector (Z2) with `databricks.tftest.hcl` null-output assertions when `enable_databricks = false`. Locked azurerm **4.81.0**: `terraform validate` and `terraform test` (including `custom_parameters.no_public_ip = true` with **no** VNet injection fields on the default managed VNet workspace) succeed with mock providers only. `uv run python plan/accept/accept_z2.py` and `uv run pytest -q` pass.
+
+## Open questions (Z2)
+- Z2 verify (azurerm 4.81.0, offline): `no_public_ip = true` on `azurerm_databricks_workspace` is accepted without setting VNet injection parameters; the module keeps the provider default managed VNet. Not confirmed by a live Azure apply.
+- Z2 verify (not checked this loop): Databricks workspace SKU and regional availability in `germanywestcentral` were not validated against Azure Resource Providers or a real subscription. mock_provider tests do not prove region support.
+
