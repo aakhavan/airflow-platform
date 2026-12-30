@@ -1,0 +1,13 @@
+# Registry with Hallmark (https://github.com/aakhavan/hallmark) alongside the built-in examples.
+# Start with: pwsh scripts/up.ps1 -Projects projects/hallmark.yaml (see docs/projects/hallmark.md).
+projects:
+  - name: examples
+    dags: {local: ../dags/examples}
+  - name: hallmark
+    dags:
+      local: ../../hallmark/airflow/dags
+      # Cloud only: documented, rendered with `render --target cloud`, not enabled locally.
+      git: {repo_url: "https://github.com/aakhavan/hallmark", subdir: airflow/dags, tracking_ref: main}
+    view: {label: Hallmark, url: "http://localhost:8501"}
+    # Hallmark's DAG is still called governor_profile_raw; Streamlit serves the Profiles page at /Profiles.
+    task_link: {label: "Open report", url_template: "http://localhost:8501/Profiles?run_id={run_id_safe}", dag_prefix: "governor_"}

@@ -1,0 +1,5 @@
+# Registry of projects. Paths are relative to this file, with forward slashes.
+# A registry change shows up in Airflow after `pwsh scripts/up.ps1` (the plugin reads it at import).
+projects:
+  - name: examples
+    dags: {local: ../dags/examples}

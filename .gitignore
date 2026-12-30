@@ -1,0 +1,30 @@
+.factory/
+logs/
+.env
+.env.*
+!.env.example
+stack/.env.generated
+stack/compose.projects.yaml
+*.tfstate*
+terraform/**/terraform.tfvars
+terraform/**/*.tfplan
+terraform/**/backend.tf
+.terraform/
+# .terraform.lock.hcl is kept (committed) on purpose
+.venv/
+__pycache__/
+STATUS.md
+
+# Working notes, kept on the author's machine
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/NOTES.md
+/NOTES-archive.md
+/plan.yaml
+/plan-*.yaml
+/plan/
+/integrations/
+/scripts/kickoff.ps1
+/docs/spec.md
+/projects/local.yaml
